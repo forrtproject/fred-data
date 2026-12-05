@@ -447,14 +447,15 @@ For API issues:
 This chart is automatically updated after each daily sync from flora-validation, showing the size of `output/flora.csv` over time.
 
 <!-- FLORA_UPDATE_LOG_START -->
-> **Latest (2026-12-04):** Total = 3,050 | Replications = 2,821 | Reproductions = 229
+> **Latest (2026-12-05):** Total = 3,050 | Replications = 2,821 | Reproductions = 229
 
 ![FLoRA dataset size over time](output/flora_history.png)
 
-<details><summary>Full history (252 entries)</summary>
+<details><summary>Full history (253 entries)</summary>
 
 | Date | Total | Replications | Reproductions |
 |------|------:|-------------:|--------------:|
+| 2026-12-05 | 3050 | 2821 | 229 |
 | 2026-12-04 | 3050 | 2821 | 229 |
 | 2026-12-03 | 3041 | 2812 | 229 |
 | 2026-12-02 | 3035 | 2806 | 229 |
