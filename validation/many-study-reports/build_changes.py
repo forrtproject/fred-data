@@ -90,6 +90,19 @@ def live_file(url):
                 sha256=((a.get('extra') or {}).get('hashes') or {}).get('sha256'))
 
 
+def licence(nid):
+    """(top-level project, licence name) of the OSF component nid: its own licence, or
+    the top-level project's when it sets none. Copying a report into a FORRT-owned
+    registration needs an open licence or the owners' permission."""
+    d = osf.get(f'https://api.osf.io/v2/nodes/{nid}/?embed=license&embed=root')['data']
+    root = d['embeds']['root']['data']['id']
+    lic = d['embeds'].get('license', {}).get('data')
+    if not lic and root != nid:
+        top = osf.get(f'https://api.osf.io/v2/nodes/{root}/?embed=license')['data']
+        lic = top.get('embeds', {}).get('license', {}).get('data')
+    return root, lic['attributes']['name'] if lic else 'none set'
+
+
 def registered_pass(flora, changes, table):
     """Only registrations are archived for good, so every report that would stay linked
     as a file in a live OSF project is relinked to its copy in a registration of that
@@ -115,7 +128,9 @@ def registered_pass(flora, changes, table):
             copy, how = osf.registered_copy(f)
             reviewed = REVIEWED_OTHER_VERSION.get(f['guid']) if copy and how != 'identical' else None
             if not copy or (how != 'identical' and not reviewed):
+                root, lic = licence(f['node'])
                 live_only.append({'project': label, 'id': row['id'], 'url_r': url, 'file': f['name'],
+                                  'osf_project': f'https://osf.io/{root}', 'licence': lic,
                                   'registered_copy': osf.file_link(copy) if copy else '', 'why': how})
                 continue
             new = osf.file_link(copy)
@@ -135,7 +150,8 @@ def registered_pass(flora, changes, table):
                               'note': change['note']})
             print(f"  {row['id']}: {url} -> {new}")
     with OUT_LIVE.open('w', newline='', encoding='utf-8') as fh:
-        w = csv.DictWriter(fh, fieldnames=['project', 'id', 'url_r', 'file', 'registered_copy', 'why'])
+        w = csv.DictWriter(fh, fieldnames=['project', 'id', 'url_r', 'file', 'osf_project', 'licence',
+                                               'registered_copy', 'why'])
         w.writeheader()
         w.writerows(live_only)
     print(f'{len(live_only)} report(s) only in a live OSF project -> {OUT_LIVE.name}')

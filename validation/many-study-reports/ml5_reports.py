@@ -6,7 +6,9 @@ Intervention to Increase Replicability", doi:10.1177/2515245920958687, summarise
 replications, each published as its own paper in AMPPS 3(3). FLoRA has nine rows under
 the summary paper. Seven originals are already in FLoRA under their individual paper:
 those summary rows are duplicates and are excluded (pair only). The other two get the
-individual paper as doi_r, keeping the summary paper's DOI in alt_identifier_r.
+individual paper as doi_r, keeping the summary paper's DOI in alt_identifier_r. Every
+other row citing an individual Many Labs 5 paper also gets the summary paper's DOI in
+alt_identifier_r, so the whole project can be found by that DOI.
 
 Every individual paper below is checked against Crossref (its title must name the
 original's first author) and every twin against flora.csv. Writes ml5_report_links.csv
@@ -44,6 +46,12 @@ PAPERS = {
 # ("smaller than ... originally ... and larger than ... Frank et al."); Experiment 7's
 # paper (10.1177/2515245920925750, no effect) is in FLoRA as FLORA-001000, coded "failed".
 ALBARRACIN = ('10.1037/a0012833', '10.1177/2515245920945963')
+ALBARRACIN_EXP7 = '10.1177/2515245920925750'
+
+
+def with_ml5(alt):
+    ids = [a.strip() for a in alt.split(',') if a.strip() and a.strip() != 'NA']
+    return ', '.join(dict.fromkeys(ids + [DOI_R]))
 
 
 def plain(text):
@@ -76,8 +84,7 @@ def main():
                     'individual_paper': url, 'paper_title': title, 'status': status,
                     'twin': f"{twin['id']} ({twin['outcome']})" if twin else ''})
         if status == 'change':
-            alt = ', '.join(dict.fromkeys(a.strip() for a in [DOI_R] + row['alt_identifier_r'].split(',')
-                                          if a.strip() and a.strip() != 'NA'))
+            alt = with_ml5(row['alt_identifier_r'])
             batch.append({'action': 'edit', 'id': row['id'], 'set': {'doi_r': paper, 'alt_identifier_r': alt},
                           'note': (f"Cite this replication's own report (fred-data#65): its Many Labs 5 paper, "
                                    f"\"{title}\" ({url}), which is not otherwise in FLoRA; the summary paper {DOI_R} moves to alt_identifier_r"
@@ -90,6 +97,20 @@ def main():
                                      f"paper, {twin['id']} ({url}, \"{title}\"); the summary paper's row adds nothing. "
                                      f"Outcomes: summary {row['outcome']}, individual paper {twin['outcome']}")[:500]})
         print(f"{row['id']:14} {status:12} {url:42} {out[-1]['twin']}")
+    for row in flora:
+        paper = row['doi_r'].strip().lower()
+        if paper not in set(papers.values()) | {ALBARRACIN_EXP7} or DOI_R in row['alt_identifier_r'].lower():
+            continue
+        title = osf.get(f'https://api.crossref.org/works/{paper}')['message']['title'][0]
+        if not title.startswith('Many Labs 5:'):
+            sys.exit(f'{paper} is not a Many Labs 5 paper: {title}')
+        out.append({'id': row['id'], 'doi_o': row['doi_o'], 'outcome': row['outcome'],
+                    'individual_paper': f'https://doi.org/{paper}', 'paper_title': title,
+                    'status': 'add summary DOI', 'twin': ''})
+        batch.append({'action': 'edit', 'id': row['id'], 'set': {'alt_identifier_r': with_ml5(row['alt_identifier_r'])},
+                      'note': (f"Mark this replication as part of Many Labs 5 (fred-data#65): its paper, \"{title}\", "
+                               f"is one of the project's individual reports; add the summary paper {DOI_R} to alt_identifier_r")[:500]})
+        print(f"{row['id']:14} add summary DOI  https://doi.org/{paper}")
     with OUT_CSV.open('w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=list(out[0]))
         w.writeheader()

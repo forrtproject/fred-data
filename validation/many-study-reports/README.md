@@ -43,7 +43,7 @@ changes per batch, so the file is also split into `flora_changes.part1.json`,
 | X-Phi Replicability Project (10.1007/s13164-018-0400-9) | 40 | 19 | The post-replication form or report instead of the project page | [xphi_reports.py](xphi_reports.py) |
 | Camerer et al. 2016 (10.1126/science.aaf0918) | 18 | 18 | The EERP final report (Wayback copy of the offline project website, byte-identical to the copy in osf.io/bzm54, which has no registration) instead of the supplementary materials | [camerer2016_reports.py](camerer2016_reports.py) |
 | O'Donnell et al. 2021, scarcity (10.1073/pnas.2103313118) | 17 | 16 | The per-study write-up; FLORA-002078 (Tully) has none | [scarcity_reports.py](scarcity_reports.py) |
-| Many Labs 5 (10.1177/2515245920958687) | 9 | 9 | 2 rows get their own AMPPS paper as `doi_r`, keeping the Many Labs 5 DOI in `alt_identifier_r`; 7 rows duplicate a record under the individual paper and are excluded (pair scope) | [ml5_reports.py](ml5_reports.py) |
+| Many Labs 5 (10.1177/2515245920958687) | 9 + 8 | 17 | 2 rows get their own AMPPS paper as `doi_r`, keeping the Many Labs 5 DOI in `alt_identifier_r`; 7 rows duplicate a record under the individual paper and are excluded (pair scope); the 8 rows that cite an individual Many Labs 5 paper get the Many Labs 5 DOI in `alt_identifier_r` | [ml5_reports.py](ml5_reports.py) |
 | Many Labs 1 (10.1027/1864-9335/a000178) | 8 + 11 | 11 | No per-effect reports, so the web supplement, linked as the registered copy: 8 COS rows, and 3 validated entries that also get `doi_r`. 8 further validated entries are duplicates (below) | [ml1_reports.py](ml1_reports.py) |
 | SCORE (10.1038/s41586-025-10078-y) | 166 | 1 | One project path becomes its file; 4 reports were deleted from OSF | [score_reports.py](score_reports.py) |
 | Murphy et al. 2025, sports science (10.1007/s40279-025-02201-w) | 25 | 25 | Each study's post-completion registration (Replication Recipe form). FLORA-000549's form is an unregistered file | [delegated_reports.py](delegated_reports.py), [sports_choices.csv](sports_choices.csv) |
@@ -57,6 +57,12 @@ reports beyond their papers. Soto (2019) is out of scope (#65).
 [osf_live_only.csv](osf_live_only.csv). The Wayback Machine is no remedy for these: it
 stores an OSF download under a signed, expiring storage address, so the `osf.io`
 address does not replay.
+
+Their licences (column `licence`, the component's own or its top-level project's) decide
+whether FORRT can copy them into a registration of its own: Holzmeister's 26 (osf.io/sk82q,
+CC BY 4.0), RP:P's FLORA-001876 (CC0) and one X-Phi report (osf.io/78sqa, CC BY 4.0) can
+be copied with attribution. The other 51, in 21 projects, carry no licence, so their
+owners would have to register them or allow the copy.
 
 ## Not changed here: needs a person
 
