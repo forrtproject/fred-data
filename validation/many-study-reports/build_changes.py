@@ -46,6 +46,10 @@ OUT_LIVE = HERE / 'osf_live_only.csv'
 # A registered file of the same name as the linked live file is often an earlier,
 # pre-data version (Holzmeister et al.'s 2021 registration holds the plans). Linked only
 # when read: live file id -> what the registered version was found to hold.
+# Rows whose link is wrong, not merely undurable, and is decided elsewhere.
+LEAVE = {
+    'FLORA-001873': "links another replication's report (fred-data#182)",
+}
 REVIEWED_OTHER_VERSION = {
     'y36m8': 'the registered Feb 2014 version of the Many Labs 1 web supplement, with every effect\'s results',
 }
@@ -94,7 +98,13 @@ def registered_pass(flora, changes, table):
     by_id = {c['id']: (c, t) for c, t in zip(changes, table)}
     live_only = []
     for label, _, _, doi_r in PROJECTS:
-        for row in (r for r in flora.values() if r['doi_r'].strip().lower() == doi_r):
+        # The project's rows, including those a change moves into it (Many Labs 1's
+        # validated entries get its doi_r).
+        for row in (r for r in flora.values() if doi_r in (
+                r['doi_r'].strip().lower(),
+                ((by_id.get(r['id'], ({},))[0].get('set') or {}).get('doi_r') or '').lower())):
+            if row['id'] in LEAVE:
+                continue
             change, line = by_id.get(row['id'], (None, None))
             if change and change['action'] != 'edit':
                 continue

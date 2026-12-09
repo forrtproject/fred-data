@@ -35,7 +35,28 @@ changes per batch, so the file is also split into `flora_changes.part1.json`,
 
 ## Projects
 
-COUNTS_TABLE
+| Project (replication DOI) | Rows | Changes | What changes | Script |
+|---|---:|---:|---|---|
+| Reproducibility Project: Psychology (10.1126/science.aac4716) | 97 | 97 | The final report, linked inside the study's registration (96); FLORA-001876's report is in no registration, so its live file is linked. FLORA-001920 linked another study's registration. | [rpp_reports.py](rpp_reports.py) |
+| Holzmeister et al. 2024 (10.1038/s41562-024-02062-9) | 26 | 26 | The post-replication report per study, linked as the live file: the project's 2021 registrations hold only the pre-data plans | [holzmeister_reports.py](holzmeister_reports.py) |
+| Boyce et al. 2023 (10.1098/rsos.231240) | 140 | 74 | Wayback copies of 72 RPubs reports; found or corrected reports; registered copies. Not changed: 41 rows with no shared report and FLORA-001873, which links another replication's report (#182) | [boyce_reports.py](boyce_reports.py) |
+| X-Phi Replicability Project (10.1007/s13164-018-0400-9) | 40 | 19 | The post-replication form or report instead of the project page | [xphi_reports.py](xphi_reports.py) |
+| Camerer et al. 2016 (10.1126/science.aaf0918) | 18 | 18 | The EERP final report (Wayback copy of the offline project website, byte-identical to the copy in osf.io/bzm54, which has no registration) instead of the supplementary materials | [camerer2016_reports.py](camerer2016_reports.py) |
+| O'Donnell et al. 2021, scarcity (10.1073/pnas.2103313118) | 17 | 16 | The per-study write-up; FLORA-002078 (Tully) has none | [scarcity_reports.py](scarcity_reports.py) |
+| Many Labs 5 (10.1177/2515245920958687) | 9 | 9 | 2 rows get their own AMPPS paper as `doi_r`, keeping the Many Labs 5 DOI in `alt_identifier_r`; 7 rows duplicate a record under the individual paper and are excluded (pair scope) | [ml5_reports.py](ml5_reports.py) |
+| Many Labs 1 (10.1027/1864-9335/a000178) | 8 + 11 | 11 | No per-effect reports, so the web supplement, linked as the registered copy: 8 COS rows, and 3 validated entries that also get `doi_r`. 8 further validated entries are duplicates (below) | [ml1_reports.py](ml1_reports.py) |
+| SCORE (10.1038/s41586-025-10078-y) | 166 | 1 | One project path becomes its file; 4 reports were deleted from OSF | [score_reports.py](score_reports.py) |
+| Murphy et al. 2025, sports science (10.1007/s40279-025-02201-w) | 25 | 25 | Each study's post-completion registration (Replication Recipe form). FLORA-000549's form is an unregistered file | [delegated_reports.py](delegated_reports.py), [sports_choices.csv](sports_choices.csv) |
+| Motoki & Iseki 2022, sensory marketing (10.3389/fcomm.2022.1048896) | 10 | 0 | All ten studies ran in one survey and are reported only in the paper | [sensory_choices.csv](sensory_choices.csv) |
+
+Many Labs 2 and 3 and the unfinished RP: Cancer Biology studies have no per-study
+reports beyond their papers. Soto (2019) is out of scope (#65).
+
+79 linked reports exist only in a live OSF project, because no registration holds them
+(X-Phi 39, Holzmeister 26, scarcity 7, Boyce 5, RP:P 1, sports 1):
+[osf_live_only.csv](osf_live_only.csv). The Wayback Machine is no remedy for these: it
+stores an OSF download under a signed, expiring storage address, so the `osf.io`
+address does not replay.
 
 ## Not changed here: needs a person
 
@@ -47,7 +68,7 @@ COUNTS_TABLE
   duplicate of the COS row named in the file.
 - **Boyce et al. (2023) entries without a report.** 41 rows have no individual report,
   and FLORA-001873 links a different replication's report. Four Boyce rows duplicate
-  an RP:P row. How to treat these is open in BOYCE_ISSUE.
+  an RP:P row. How to treat these is open in [#182](https://github.com/forrtproject/fred-data/issues/182).
 - **SCORE.** Four reports were deleted from OSF (HTTP 410: FLORA-002867, -002886,
   -002893, -002906); see [score_report_links.csv](score_report_links.csv).
 

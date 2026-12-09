@@ -82,7 +82,13 @@ def main():
             done = {r['rpubs_url']: r for r in csv.DictReader(f) if r['wayback_url']}
     with (HERE / 'boyce_report_links.csv').open(newline='', encoding='utf-8') as f:
         urls = list(dict.fromkeys(r['proposed_url_r'] or r['current_url_r'] for r in csv.DictReader(f)))
-    urls = [u for u in urls if 'rpubs' in u.lower() and 'web.archive.org' not in u]
+    urls = [u for u in urls if ('rpubs' in u.lower() or 'rstudio-pubs' in u.lower()) and 'web.archive.org' not in u]
+    def write():   # every capture known, kept across runs
+        with OUT.open('w', newline='', encoding='utf-8') as f:
+            w = csv.DictWriter(f, fieldnames=FIELDS)
+            w.writeheader()
+            w.writerows(sorted(done.values(), key=lambda r: r['rpubs_url']))
+
     rows = []
     for url in urls:
         if url in done:
@@ -95,11 +101,11 @@ def main():
             wayback, how = save(report), 'saved'
             time.sleep(15)   # Save Page Now allows a few captures a minute
         rows.append({'rpubs_url': url, 'report_file': report or '', 'wayback_url': wayback or ''})
+        if wayback:
+            done[url] = rows[-1]
+            write()
         print(f"{url:60} {how if wayback else 'FAILED':8} {wayback or ''}", flush=True)
-        with OUT.open('w', newline='', encoding='utf-8') as f:   # keep progress
-            w = csv.DictWriter(f, fieldnames=FIELDS)
-            w.writeheader()
-            w.writerows(rows + [r for u, r in done.items() if u not in urls])
+    write()
     print(f"{sum(bool(r['wayback_url']) for r in rows)} of {len(rows)} RPubs reports have a Wayback capture")
 
 
