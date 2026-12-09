@@ -57,8 +57,10 @@ GUID_RE = re.compile(r'osf\.io/([a-z0-9]{5})(?![a-z0-9])', re.I)
 
 # ── OSF access, cached ────────────────────────────────────────────────────────
 
-def get(url, binary=False):
-    """GET with an on-disk cache; None for a private or missing page. Retries on throttling."""
+def get(url, binary=False, broken_ok=False):
+    """GET with an on-disk cache; None for a private or missing page. Retries on throttling.
+    broken_ok: a page that keeps failing with a server error counts as missing (OSF
+    serves some registration folders only as 502)."""
     path = CACHE / 'http' / (hashlib.sha1(url.encode()).hexdigest() + ('.bin' if binary else '.json'))
     if path.exists() and not REFRESH:
         data = path.read_bytes()
@@ -72,11 +74,16 @@ def get(url, binary=False):
             if e.code in (401, 403, 404, 410):   # private or gone
                 path.write_bytes(b'__404__')
                 return None
+            if broken_ok and e.code in (500, 502) and attempt >= 2:
+                print(f'  OSF {e.code} for {url}; treated as unreadable', file=sys.stderr)
+                path.write_bytes(b'__404__')
+                return None
             if e.code in (429, 502, 503, 504) and attempt < 5:
                 wait = int(e.headers.get('Retry-After') or 0) or 20 * (attempt + 1)
                 print(f'  OSF {e.code}; waiting {wait}s', file=sys.stderr)
                 time.sleep(wait)
                 continue
+            print(f'  OSF {e.code} for {url}', file=sys.stderr)
             raise
         except (urllib.error.URLError, TimeoutError):
             if attempt == 5:
@@ -87,10 +94,10 @@ def get(url, binary=False):
     return data if binary else json.loads(data)
 
 
-def listing(url):
+def listing(url, broken_ok=False):
     out = []
     while url:
-        d = get(url)
+        d = get(url, broken_ok=broken_ok)
         if d is None:
             return out
         out += d['data']
@@ -133,11 +140,12 @@ def lineage(nid):
     return out
 
 
-def osf_files(nid, component=''):
-    """All files in a node's OSF storage, recursing into folders and components."""
-    out, todo = [], [f'{API}/nodes/{nid}/files/osfstorage/']
+def osf_files(nid, component='', kind='nodes'):
+    """All files in a node's (or registration's) OSF storage, recursing into folders and
+    components."""
+    out, todo = [], [f'{API}/{kind}/{nid}/files/osfstorage/']
     while todo:
-        for f in listing(todo.pop()):
+        for f in listing(todo.pop(), broken_ok=kind == 'registrations'):
             a = f['attributes']
             if a['kind'] == 'folder':
                 rel = f['relationships']['files']
@@ -145,15 +153,50 @@ def osf_files(nid, component=''):
             else:
                 out.append(dict(name=a['name'], path=component + a['materialized_path'], node=nid,
                                 id=f['id'], guid=a.get('guid'), modified=a.get('date_modified') or '',
-                                created=a.get('date_created') or '', download=f['links'].get('download')))
-    for c in listing(f'{API}/nodes/{nid}/children/'):
-        out += osf_files(c['id'], f"{component}[{c['attributes']['title']}]")
+                                created=a.get('date_created') or '', download=f['links'].get('download'),
+                                html=f['links'].get('html'),
+                                sha256=((a.get('extra') or {}).get('hashes') or {}).get('sha256')))
+    for c in listing(f'{API}/{kind}/{nid}/children/'):
+        out += osf_files(c['id'], f"{component}[{c['attributes']['title']}]", kind)
     return out
+
+
+def registrations(nid):
+    """Public, not withdrawn registrations of a node or of the projects above it, newest
+    first. A project's registration holds its components as child registrations."""
+    regs = []
+    for n in lineage(nid):
+        regs += [r for r in listing(f'{API}/nodes/{n}/registrations/')
+                 if not r['attributes'].get('withdrawn')]
+    return sorted(regs, key=lambda r: r['attributes']['date_registered'], reverse=True)
+
+
+def file_link(f):
+    """https://osf.io/<guid> for a file; its files/osfstorage page if it gets no short id."""
+    guid = file_guid(f)
+    return f'https://osf.io/{guid}' if guid else f['html']
+
+
+def registered_copy(f):
+    """The copy of a live OSF file inside a registration of its project: only registrations
+    are archived for good. (file dict or None, how it matched). Identical content
+    (sha256) in the newest registration first; else a file of the same name, flagged."""
+    regs = registrations(f['node'])
+    same_name = None
+    for r in regs:
+        for g in osf_files(r['id'], kind='registrations'):
+            if f.get('sha256') and g['sha256'] == f['sha256']:
+                return dict(g, registration=r['id']), 'identical'
+            if not same_name and g['name'] == f['name']:
+                same_name = dict(g, registration=r['id'])
+    if same_name:
+        return same_name, 'same name, other version'
+    return None, f'not in any of {len(regs)} public registration(s)'
 
 
 # ── choosing the report (flora-wikipedia editing-support/osc_rpp.py) ──────────
 
-PRE_DATA = re.compile(r'pre[- _]?data|pre[- _]?collection|proposal|draft|consent|stimul|debrief|instruction|questionnaire')
+PRE_DATA = re.compile(r'pre[- _]?data|pre[- _]?collection|pre[- _]?replication|proposal|draft|consent|stimul|debrief|instruction|questionnaire')
 # Added here: original authors' comments on a report are not the report.
 COMMENT = re.compile(r'comment|response|reply|review of')
 MATERIALS = re.compile(r'\[(data|materials|study materials|measures|procedure|analysis audit)[^\]]*\]')
@@ -312,7 +355,23 @@ def main():
             status = 'reviewed' if guid else 'reviewed: no report'
             note.append('decision: ' + decision['note'])
 
-        proposed = f'https://osf.io/{guid}' if guid else ''
+        # Link the copy inside the project's registration: only registrations are kept.
+        registered, how = None, ''
+        if guid and chosen and chosen.get('node'):
+            live = next((f for f in files_cache.get(node, []) if f.get('guid') == guid), chosen)
+            registered, how = registered_copy(live)
+            if registered and how != 'identical':
+                # A registered file of the same name can be an earlier, pre-data version
+                # (Fischer et al.: the 2013 "final_report_EMG.pdf" is the plan). Only a
+                # reviewed decision links it; otherwise the live file stays linked.
+                note.append(f"registration osf.io/{registered['registration']} holds another version "
+                            f"(osf.io/{file_guid(registered)}), not checked; live file linked")
+                registered = None
+            elif registered:
+                note.append(f"registered copy in osf.io/{registered['registration']} ({how})")
+            else:
+                note.append(f'live file osf.io/{guid}: {how}; live file linked')
+        proposed = file_link(registered) if registered else (f'https://osf.io/{guid}' if guid else '')
         current = row['url_r'].strip().rstrip('/')
         if proposed and status in ('ok', 'reviewed'):
             status = 'unchanged' if current.lower() == proposed.lower() else 'change'
@@ -323,11 +382,13 @@ def main():
             'project': f'https://osf.io/{node}' if node else '',
             'current_url_r': row['url_r'], 'proposed_url_r': proposed,
             'report_file': chosen['path'] if chosen else '', 'status': status,
+            'registration': f"https://osf.io/{registered['registration']}" if registered else '',
             'candidates': candidates, 'note': '; '.join(note)})
         if out[-1]['status'] == 'change':
             batch.append({'action': 'edit', 'id': row['id'], 'set': {'url_r': proposed},
                           'note': (f"Link this study's own final report (fred-data#65): file "
                                    f"\"{chosen['path'].lstrip('/')}\" in RP:P project osf.io/{node}"
+                                   + (f", copy in registration osf.io/{registered['registration']}" if registered else '')
                                    + (f" (master data osf.io/fgjvw, Study {out[-1]['rpp_study']})"
                                       if out[-1]['rpp_study'] else '')
                                    + f"; was {row['url_r']}")[:500]})
