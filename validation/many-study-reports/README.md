@@ -62,11 +62,13 @@ Their licences (column `licence`, the component's own or its top-level project's
 whether FORRT can copy them into a registration of its own: Holzmeister's 26 (osf.io/sk82q,
 CC BY 4.0), RP:P's FLORA-001876 (CC0) and one X-Phi report (osf.io/78sqa, CC BY 4.0) can
 be copied with attribution. [archive_open_reports.py](archive_open_reports.py) put unchanged
-copies of these 28 into registration [osf.io/heutk](https://osf.io/heutk) (made without a
+copies of these 28 into registration [osf.io/vqwe3](https://osf.io/vqwe3) (made without a
 project, as OSF no longer creates projects), with ATTRIBUTION.csv naming each file's
-source, authors and licence; [archive_changes.json](archive_changes.json) relinks the 28
-rows to their registered copies. The other 51, in 21 projects, carry no licence, so their
-owners are asked to add one or register the project themselves.
+source, authors and licence; [archive_changes.json](archive_changes.json) links each of
+the 28 rows to its own file there. The other 51, in 21 projects, carry no licence. They
+stay linked in their public projects, which OSF keeps readable at the same addresses
+after it makes all projects read-only on 19 February 2027; only private projects are
+due to be removed.
 
 ## Not changed here: needs a person
 

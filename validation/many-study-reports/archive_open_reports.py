@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Copy the openly licensed live-only reports into a registered OSF project.
 
-Only registrations are kept for good on OSF. Reports that sit in a live project and
-in none of its registrations (osf_live_only.csv) can be copied into a registration of
+A registered file cannot be changed or deleted, while a live OSF project can be edited,
+made private or deleted by its owners. Reports that sit in a live project and in none of
+its registrations (osf_live_only.csv) can be copied into a registration of
 our own when their licence allows it: CC BY 4.0 or CC0. This script
 
   1. creates (once) a draft registration without a project under the OSF_TOKEN
@@ -25,6 +26,7 @@ import io
 import json
 import os
 import sys
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -44,22 +46,39 @@ RETROSPECTIVE = ('Analyses in this plan have been conducted already. At least so
                  'in this analysis plan have been conducted by the authors making this a retrospective registration.')
 SUBJECTS = ['584240da54be81056cecac48', '584240da54be81056cecac68', '584240da54be81056cecaab6']
 TITLE = 'Archived replication reports for FLoRA'
-DESCRIPTION = ('Unchanged copies of openly licensed replication reports that FLoRA (the FORRT Library '
-               'of Replication Attempts) links and that no OSF registration held. Each file keeps its '
-               "source's licence and authors: see ATTRIBUTION.csv. Prepared for "
-               'https://github.com/forrtproject/fred-data/issues/65.')
+DESCRIPTION = ('Unchanged copies of openly licensed replication reports that FLoRA, the FORRT Library of '
+               'Replication Attempts (https://forrt.org/flora), links to. They are assembled here to give '
+               'FLoRA a stable, timestamped link to each report. Each file keeps its source\'s licence and '
+               'authors: see ATTRIBUTION.csv.')
+
+
+class Conflict(Exception):
+    """409: the file is already there (an upload that succeeded but answered an error)."""
 
 
 def call(method, url, body=None, raw=None, ctype='application/vnd.api+json'):
+    """One API call. OSF's file server sometimes answers 403 or 503 while its auth
+    server is unreachable, so those are retried, as are 429 and 5xx."""
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
-    req = urllib.request.Request(url, data=data, method=method, headers={
-        'Authorization': 'Bearer ' + os.environ['OSF_TOKEN'], 'Content-Type': ctype})
-    try:
-        with urllib.request.urlopen(req, timeout=300) as r:
-            text = r.read()
-    except urllib.error.HTTPError as e:
-        sys.exit(f'{method} {url}: {e.code} {e.read()[:500]!r}')
-    return json.loads(text) if text else None
+    for attempt in range(6):
+        req = urllib.request.Request(url, data=data, method=method, headers={
+            'Authorization': 'Bearer ' + os.environ['OSF_TOKEN'], 'Content-Type': ctype})
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                text = r.read()
+            return json.loads(text) if text else None
+        except urllib.error.HTTPError as e:
+            if e.code == 409:
+                raise Conflict(url) from None
+            if e.code in (403, 429, 500, 502, 503, 504) and attempt < 5:
+                time.sleep(30 * (attempt + 1))
+                continue
+            sys.exit(f'{method} {url}: {e.code} {e.read()[:500]!r}')
+        except (urllib.error.URLError, TimeoutError):
+            if attempt < 5:
+                time.sleep(30 * (attempt + 1))
+                continue
+            raise
 
 
 def save(state):
@@ -99,8 +118,14 @@ def ensure_folder(state, name):
 def upload(state, folder_path, name, content, existing=None):
     """A new file in folder_path, or a new version of the file at existing."""
     q = urllib.parse.urlencode({'kind': 'file'} if existing else {'kind': 'file', 'name': name})
-    d = call('PUT', f"{FILES}/{state['node']}/providers/osfstorage{existing or folder_path}?{q}", raw=content,
-             ctype='application/octet-stream')
+    try:
+        d = call('PUT', f"{FILES}/{state['node']}/providers/osfstorage{existing or folder_path}?{q}", raw=content,
+                 ctype='application/octet-stream')
+    except Conflict:
+        # Already uploaded by an attempt whose answer was lost: use that file (its
+        # hash is checked by the caller).
+        listing = call('GET', f"{FILES}/{state['node']}/providers/osfstorage{folder_path}")
+        return next(f['attributes'] for f in listing['data'] if f['attributes']['name'] == name)
     return d['data']['attributes']
 
 
@@ -217,8 +242,8 @@ def links(state, rows):
         batch.append({'action': 'edit', 'id': s['id'], 'set': {'url_r': f'https://osf.io/{guid}'},
                       'note': (f"Link the archived copy of this study's report (fred-data#65): an unchanged copy of "
                                f"{s['url_r']} ({s['licence']}, by {s['authors'] or 'its authors'}) in registration "
-                               f"osf.io/{reg}, as the source project ({s['osf_project']}) has no registered copy and only "
-                               f"registrations are kept for good")[:500]})
+                               f"osf.io/{reg}, which gives a stable, timestamped copy: the source project ({s['osf_project']}) "
+                               f"has no registered copy")[:500]})
     (HERE / 'archive_changes.json').write_text(json.dumps(batch, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     print(f'{len(batch)} relinks -> archive_changes.json')
 

@@ -143,7 +143,7 @@ def registered_pass(flora, changes, table):
             else:
                 change = {'action': 'edit', 'id': row['id'], 'set': {'url_r': new},
                           'note': f"Link the archived copy of this study's report (fred-data#65): the {text}; "
-                                  f"only registrations are kept for good"}
+                                  f"a registered copy cannot be changed or deleted"}
                 changes.append(change)
                 table.append({'project': label, 'id': row['id'], 'action': 'edit', 'doi_o': row['doi_o'],
                               'doi_r': row['doi_r'], 'old_url_r': row['url_r'], 'new_url_r': new,
