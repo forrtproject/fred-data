@@ -4,7 +4,7 @@
 #   1. DOI/handle.net validity
 #   2. Boyce exclusion (multi-study paper)
 #   3. Retraction Watch check
-#   4. OSF registration check
+#   4. OSF registration check (results reports registered post-completion stay)
 #
 # Outputs:
 #   output/flora_filtered.csv  - filtered dataset
@@ -106,6 +106,10 @@ rw_data <- tryCatch(
 
 message("Retraction Watch database: ", nrow(rw_data), " entries")
 
+# The database also lists corrections, expressions of concern and
+# reinstatements. Only retracted reports are removed.
+rw_data <- rw_data %>% filter(RetractionNature == "Retraction")
+
 # Normalize DOIs for matching
 rw_dois <- tolower(trimws(rw_data$OriginalPaperDOI))
 rw_dois <- rw_dois[!is.na(rw_dois) & nzchar(rw_dois)]
@@ -146,44 +150,43 @@ osf_mask <- str_detect(tolower(flora$doi_r), fixed("osf.io/"))
 osf_indices <- which(osf_mask)
 message("Filter 4: checking ", length(osf_indices), " OSF DOIs for registrations")
 
-osf_registrations <- logical(nrow(flora))
+osf_guids <- str_extract(tolower(flora$doi_r), "(?<=osf\\.io/)[a-z0-9]+")
+guids <- unique(na.omit(osf_guids[osf_indices]))
 
-for (i in osf_indices) {
-  doi_r <- flora$doi_r[i]
-
-  # Extract GUID from DOI (the part after osf.io/)
-  guid <- str_extract(doi_r, "(?<=osf\\.io/)[A-Za-z0-9]+")
-
-  if (is.na(guid)) {
-    message("  Could not extract GUID from: ", doi_r, " - keeping")
-    next
+# Ask for 50 GUIDs per request: OSF refuses further requests (429) after about
+# 50, so one request per row does not work. It also refuses larger page sizes,
+# so keep the default and follow the "next" link. Only GUIDs that are
+# registrations are returned. A failed lookup stops the script, so that
+# unchecked rows are not published as checked.
+fetch_registrations <- function(ids) {
+  url <- modify_url("https://api.osf.io/v2/registrations/",
+                    query = list(`filter[id]` = paste(ids, collapse = ",")))
+  found <- list()
+  while (!is.null(url)) {
+    resp <- RETRY("GET", url, timeout(30), user_agent("R (FReD filter pipeline)"),
+                  times = 5, pause_base = 5, terminate_on = c(400, 404))
+    stop_for_status(resp, "look up OSF registrations")
+    body <- fromJSON(content(resp, as = "text", encoding = "UTF-8"),
+                     simplifyVector = FALSE)
+    found <- c(found, body$data)
+    url <- body$links$`next`
   }
-
-  result <- tryCatch({
-    resp <- GET(
-      paste0("https://api.osf.io/v2/guids/", guid, "/"),
-      timeout(15),
-      user_agent("R (FReD filter pipeline)")
-    )
-
-    if (http_error(resp)) {
-      message("  OSF API error for ", guid, " (status ", status_code(resp),
-              ") - keeping row")
-      FALSE
-    } else {
-      body <- fromJSON(content(resp, as = "text", encoding = "UTF-8"))
-      is_reg <- identical(body$data$type, "registrations")
-      if (is_reg) message("  ", guid, " is a registration - removing")
-      is_reg
-    }
-  }, error = function(e) {
-    message("  OSF API failed for ", guid, ": ", e$message, " - keeping row")
-    FALSE
-  })
-
-  osf_registrations[i] <- result
-  Sys.sleep(0.5)  # Rate limiting
+  bind_rows(lapply(found, function(x) {
+    template <- x$attributes$registration_supplement
+    tibble(guid = x$id, template = if (is.null(template)) NA_character_ else template)
+  }))
 }
+
+registrations <- bind_rows(
+  tibble(guid = character(), template = character()),
+  lapply(unname(split(guids, ceiling(seq_along(guids) / 50))), fetch_registrations)
+)
+
+# "Post-Completion" registrations are results reports, so they stay.
+is_report <- str_detect(coalesce(registrations$template, ""), "Post-Completion")
+message("  ", nrow(registrations), " registrations found, ", sum(is_report),
+        " kept as results reports")
+osf_registrations <- osf_guids %in% registrations$guid[!is_report]
 
 removed_f4 <- flora[osf_registrations, ]
 if (nrow(removed_f4) > 0) {
